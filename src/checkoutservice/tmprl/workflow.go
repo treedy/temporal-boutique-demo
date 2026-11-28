@@ -4,94 +4,60 @@ import (
 	"time"
 
 	pb "github.com/GoogleCloudPlatform/microservices-demo/src/checkoutservice/genproto"
-	"github.com/GoogleCloudPlatform/microservices-demo/src/checkoutservice/money"
 	"go.temporal.io/sdk/workflow"
 )
 
 func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID string) (*pb.OrderResult, error) {
 	logger := workflow.GetLogger(ctx)
-	ao := workflow.ActivityOptions{
+	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: time.Second * 5,
-	}
-	ctx = workflow.WithActivityOptions(ctx, ao)
+	})
 
-	// GetUserCart
-	var cartItems []*pb.CartItem
-	err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).GetUserCart, req.UserId).Get(ctx, &cartItems)
-	if err != nil {
-		logger.Error("Failed to get cart", "for user", req.UserId)
+	var submitted SubmitOrderResult
+	if err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).SubmitOrder, req).Get(ctx, &submitted); err != nil {
+		logger.Error("Failed to submit order", "order", orderID, "err", err)
 		return nil, err
-	} else { // Remove else when implementing next steps
-		if len(cartItems) < 1 {
-			logger.Error("No items in cart", "ID", req.UserId)
-		}
 	}
 
-	// PrepOrderItems
-	var orderItems []*pb.OrderItem
-	err = workflow.ExecuteActivity(ctx, (*CheckoutActivities).PrepOrderItems, cartItems, req.UserCurrency).Get(ctx, &orderItems)
-	if err != nil {
-		logger.Error("Failed to prep items", "for order", orderID)
+	var authID string
+	if err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).AuthorizePayment, submitted.Total, req.CreditCard).Get(ctx, &authID); err != nil {
+		logger.Error("Failed to authorize payment", "err", err)
 		return nil, err
-	} else { // Remove else when implementing next steps
-		if len(orderItems) < 1 {
-			logger.Error("No items in order", "ID", orderID)
-		}
-		for _, pricedItem := range orderItems {
-			logger.Debug("", "Priced Item", pricedItem.String())
-
-		}
 	}
 
-	// QuoteShipping
-	var shippingCostLocalized *pb.Money
-	err = workflow.ExecuteActivity(ctx, (*CheckoutActivities).QuoteShipping, req.Address, cartItems, req.UserCurrency).Get(ctx, &shippingCostLocalized)
-	if err != nil {
-		logger.Error("Failed to get shipping costs")
+	if err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).ReserveInventory, orderID, submitted.CartItems).Get(ctx, nil); err != nil {
+		logger.Error("Failed to reserve inventory", "err", err)
 		return nil, err
-	} else {
-		logger.Debug("Shipping", "Calcualted Cost", shippingCostLocalized)
 	}
 
-	// Calculate Total
-	total := pb.Money{CurrencyCode: req.UserCurrency,
-		Units: 0,
-		Nanos: 0}
-	total = money.Must(money.Sum(total, *shippingCostLocalized))
-	for _, it := range orderItems {
-		multPrice := money.MultiplySlow(*it.Cost, uint32(it.GetItem().GetQuantity()))
-		total = money.Must(money.Sum(total, multPrice))
+	var trackingID string
+	if err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).CreateShipment, req.Address, submitted.CartItems).Get(ctx, &trackingID); err != nil {
+		logger.Error("Failed to create shipment", "err", err)
+		return nil, err
 	}
-	logger.Debug("Checkout Totaled", "Total", total)
-	// TODO(treedy): Return to customer for verificaiton
 
-	// Charge card (single step, no product reservation)
 	var txID string
-	err = workflow.ExecuteActivity(ctx, (*CheckoutActivities).ChargeCard, total, req.CreditCard).Get(ctx, &txID)
-	if err != nil {
-		// return false, status.Errorf(codes.Internal, "failed to charge card: %+v", err)
-		logger.Error("Failed to charge card")
+	if err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).CapturePayment, authID).Get(ctx, &txID); err != nil {
+		logger.Error("Failed to capture payment", "err", err)
 		return nil, err
 	}
-	logger.Info("payment went through", "transaction ID", txID)
+	logger.Info("payment captured", "transaction ID", txID)
 
-	// Ship the order
-	var shippingTrackingID string
-	err = workflow.ExecuteActivity(ctx, (*CheckoutActivities).ShipOrder, req.Address, cartItems).Get(ctx, &shippingTrackingID)
+	if err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).ClearCart, req.UserId).Get(ctx, nil); err != nil {
+		logger.Error("Failed to clear cart", "err", err)
+		return nil, err
+	}
 
-	// Finalize the order
-	// Clears the user's cart and sends an email
 	orderResult := &pb.OrderResult{
 		OrderId:            orderID,
-		ShippingTrackingId: shippingTrackingID,
-		ShippingCost:       shippingCostLocalized,
+		ShippingTrackingId: trackingID,
+		ShippingCost:       submitted.ShippingCost,
 		ShippingAddress:    req.Address,
-		Items:              orderItems,
+		Items:              submitted.OrderItems,
 	}
 
-	err = workflow.ExecuteActivity(ctx, (*CheckoutActivities).FinalizeOrder, req, orderResult).Get(ctx, nil)
-	if err != nil {
-		logger.Error("Failed to finalize order", "Err", err)
+	if err := workflow.ExecuteActivity(ctx, (*CheckoutActivities).SendConfirmationEmail, req.Email, orderResult).Get(ctx, nil); err != nil {
+		logger.Error("Failed to send confirmation email", "err", err)
 		return nil, err
 	}
 
