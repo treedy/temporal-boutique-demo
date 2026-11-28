@@ -18,9 +18,11 @@ resources:
 - adservice.yaml
 - cartservice.yaml
 - checkoutservice.yaml
+- checkoutworker.yaml
 - currencyservice.yaml
 - emailservice.yaml
 - frontend.yaml
+- inventoryservice.yaml
 - loadgenerator.yaml
 - paymentservice.yaml
 - productcatalogservice.yaml

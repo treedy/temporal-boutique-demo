@@ -61,6 +61,8 @@ spec:
             value: "shippingservice:50051"
           - name: PAYMENT_SERVICE_ADDR
             value: "paymentservice:50051"
+          - name: INVENTORY_SERVICE_ADDR
+            value: "inventoryservice:50051"
           - name: EMAIL_SERVICE_ADDR
             value: "emailservice:5000"
           - name: CURRENCY_SERVICE_ADDR
