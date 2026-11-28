@@ -12,7 +12,10 @@ import (
 
 	"github.com/pkg/errors"
 	"go.temporal.io/sdk/log"
+	"go.temporal.io/sdk/temporal"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // moved from main unedited (except for name)
@@ -133,7 +136,7 @@ func (ca *CheckoutActivities) AuthorizePayment(ctx context.Context, amount *pb.M
 		Amount:     amount,
 		CreditCard: paymentInfo})
 	if err != nil {
-		return "", fmt.Errorf("could not authorize payment: %+v", err)
+		return "", activityError("could not authorize payment", err)
 	}
 	return resp.GetAuthorizationId(), nil
 }
@@ -142,7 +145,7 @@ func (ca *CheckoutActivities) AuthorizePayment(ctx context.Context, amount *pb.M
 func (ca *CheckoutActivities) CapturePayment(ctx context.Context, authorizationID string) (string, error) {
 	resp, err := pb.NewPaymentServiceClient(ca.paymentSvcConn).Capture(ctx, &pb.CaptureRequest{AuthorizationId: authorizationID})
 	if err != nil {
-		return "", fmt.Errorf("could not capture payment: %+v", err)
+		return "", activityError("could not capture payment", err)
 	}
 	return resp.GetTransactionId(), nil
 }
@@ -153,7 +156,23 @@ func (ca *CheckoutActivities) ReserveInventory(ctx context.Context, orderID stri
 		OrderId: orderID,
 		Items:   items})
 	if err != nil {
-		return fmt.Errorf("could not reserve inventory: %+v", err)
+		return activityError("could not reserve inventory", err)
+	}
+	return nil
+}
+
+// ACTIVITY: VoidPayment
+func (ca *CheckoutActivities) VoidPayment(ctx context.Context, authorizationID string) error {
+	if _, err := pb.NewPaymentServiceClient(ca.paymentSvcConn).Void(ctx, &pb.VoidRequest{AuthorizationId: authorizationID}); err != nil {
+		return activityError("could not void payment", err)
+	}
+	return nil
+}
+
+// ACTIVITY: ReleaseInventory
+func (ca *CheckoutActivities) ReleaseInventory(ctx context.Context, orderID string) error {
+	if _, err := pb.NewInventoryServiceClient(ca.inventorySvcConn).ReleaseInventory(ctx, &pb.ReleaseInventoryRequest{OrderId: orderID}); err != nil {
+		return activityError("could not release inventory", err)
 	}
 	return nil
 }
@@ -164,7 +183,7 @@ func (ca *CheckoutActivities) CreateShipment(ctx context.Context, address *pb.Ad
 		Address: address,
 		Items:   items})
 	if err != nil {
-		return "", fmt.Errorf("shipment failed: %+v", err)
+		return "", activityError("shipment failed", err)
 	}
 	return resp.GetTrackingId(), nil
 }
@@ -188,6 +207,18 @@ func (ca *CheckoutActivities) SendConfirmationEmail(ctx context.Context, email s
 	}
 	ca.logger.Debug("order confirmation email sent", "email", email)
 	return nil
+}
+
+// activityError wraps a downstream gRPC error. Business rejections (declined
+// card, out of stock, bad input) are non-retryable so the workflow compensates
+// instead of retrying; everything else is left retryable.
+func activityError(msg string, err error) error {
+	wrapped := fmt.Errorf("%s: %+v", msg, err)
+	switch status.Code(err) {
+	case codes.InvalidArgument, codes.FailedPrecondition, codes.NotFound, codes.PermissionDenied:
+		return temporal.NewNonRetryableApplicationError(wrapped.Error(), "downstream_rejected", err)
+	}
+	return wrapped
 }
 
 func (ca *CheckoutActivities) convertCurrency(ctx context.Context, from *pb.Money, toCurrency string) (*pb.Money, error) {
