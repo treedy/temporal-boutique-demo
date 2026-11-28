@@ -17,6 +17,7 @@ const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');
 
 const charge = require('./charge');
+const AuthorizationStore = require('./authorizations');
 
 const logger = require('./logger')
 
@@ -29,6 +30,7 @@ class HipsterShopServer {
       health: this.loadProto(path.join(protoRoot, 'grpc/health/v1/health.proto'))
     };
 
+    this.authorizations = new AuthorizationStore();
     this.server = new grpc.Server();
     this.loadAllProtos(protoRoot);
   }
@@ -47,6 +49,18 @@ class HipsterShopServer {
       console.warn(err);
       callback(err);
     }
+  }
+
+  unary (name, method) {
+    return (call, callback) => {
+      try {
+        logger.info(`PaymentService#${name} invoked`);
+        callback(null, this.authorizations[method](call.request));
+      } catch (err) {
+        console.warn(err);
+        callback(err);
+      }
+    };
   }
 
   static CheckHandler(call, callback) {
@@ -88,7 +102,10 @@ class HipsterShopServer {
     this.server.addService(
       hipsterShopPackage.PaymentService.service,
       {
-        charge: HipsterShopServer.ChargeServiceHandler.bind(this)
+        charge: HipsterShopServer.ChargeServiceHandler.bind(this),
+        authorize: this.unary('Authorize', 'authorize'),
+        capture: this.unary('Capture', 'capture'),
+        void: this.unary('Void', 'void')
       }
     );
 

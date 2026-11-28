@@ -16,6 +16,8 @@ syntax = "proto3";
 
 package hipstershop;
 
+option go_package = "github.com/GoogleCloudPlatform/microservices-demo/hipstershop";
+
 // -----------------Cart service-----------------
 
 service CartService {
@@ -174,6 +176,9 @@ message CurrencyConversionRequest {
 
 service PaymentService {
     rpc Charge(ChargeRequest) returns (ChargeResponse) {}
+    rpc Authorize(AuthorizeRequest) returns (AuthorizeResponse) {}
+    rpc Capture(CaptureRequest) returns (CaptureResponse) {}
+    rpc Void(VoidRequest) returns (Empty) {}
 }
 
 message CreditCardInfo {
@@ -190,6 +195,52 @@ message ChargeRequest {
 
 message ChargeResponse {
     string transaction_id = 1;
+}
+
+message AuthorizeRequest {
+    Money amount = 1;
+    CreditCardInfo credit_card = 2;
+}
+
+message AuthorizeResponse {
+    string authorization_id = 1;
+}
+
+message CaptureRequest {
+    string authorization_id = 1;
+}
+
+message CaptureResponse {
+    string transaction_id = 1;
+}
+
+message VoidRequest {
+    string authorization_id = 1;
+}
+
+// -------------Inventory service-----------------
+
+service InventoryService {
+    rpc ReserveInventory(ReserveInventoryRequest) returns (Empty) {}
+    rpc ReleaseInventory(ReleaseInventoryRequest) returns (Empty) {}
+    rpc GetStock(GetStockRequest) returns (GetStockResponse) {}
+}
+
+message ReserveInventoryRequest {
+    string order_id = 1;
+    repeated CartItem items = 2;
+}
+
+message ReleaseInventoryRequest {
+    string order_id = 1;
+}
+
+message GetStockRequest {
+    string product_id = 1;
+}
+
+message GetStockResponse {
+    int32 quantity = 1;
 }
 
 // -------------Email service-----------------
