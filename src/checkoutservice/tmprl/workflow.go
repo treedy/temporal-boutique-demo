@@ -27,7 +27,7 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 	stepCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 5 * time.Second,
 		RetryPolicy: &temporal.RetryPolicy{
-			MaximumAttempts: 50, // Normally lower, but need time for injected error & recovery
+			MaximumAttempts: 12, // Normally lower, but need time for injected error & recovery
 			MaximumInterval: 15 * time.Second,
 		},
 	})

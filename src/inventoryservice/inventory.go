@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"sync"
@@ -9,7 +10,6 @@ import (
 	"google.golang.org/grpc/status"
 
 	pb "github.com/GoogleCloudPlatform/microservices-demo/src/inventoryservice/genproto"
-	"golang.org/x/net/context"
 )
 
 const defaultQuantity int32 = 100
@@ -81,6 +81,7 @@ func (s *inventory) ReserveInventory(ctx context.Context, in *pb.ReserveInventor
 		s.stock[id] -= q
 	}
 	s.reserved[in.OrderId] = want
+	log.Debugf("Successfully reserved stock for Order %s", in.OrderId)
 	return &pb.Empty{}, nil
 }
 
@@ -91,6 +92,7 @@ func (s *inventory) ReleaseInventory(ctx context.Context, in *pb.ReleaseInventor
 		s.stock[id] += q
 	}
 	delete(s.reserved, in.OrderId)
+	log.Debugf("Successfully released stock for Order %s", in.OrderId)
 	return &pb.Empty{}, nil
 }
 
