@@ -8,7 +8,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// compensations are undo steps, run in reverse order when the order fails
+// Compensations are undo steps, run in reverse order when the order fails
 // before payment is captured.
 type compensations []func(ctx workflow.Context)
 
@@ -45,6 +45,7 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 		},
 	})
 
+	// Run compensations, if any,  at function exit
 	var undo compensations
 	defer func() {
 		if err != nil {
@@ -52,33 +53,38 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 		}
 	}()
 
+	// Massage the request into order data
 	var submitted SubmitOrderResult
 	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).SubmitOrder, req).Get(ctx, &submitted); err != nil {
 		logger.Error("Failed to submit order", "order", orderID, "err", err)
 		return nil, err
 	}
 
+	// Authorize the payment (register compensation first)
 	var authID string
-	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).AuthorizePayment, submitted.Total, req.CreditCard).Get(ctx, &authID); err != nil {
-		logger.Error("Failed to authorize payment", "err", err)
-		return nil, err
-	}
 	undo.add(func(c workflow.Context) {
 		if verr := workflow.ExecuteActivity(c, (*CheckoutActivities).VoidPayment, authID).Get(c, nil); verr != nil {
 			logger.Error("Failed to void payment", "authorization", authID, "err", verr)
 		}
 	})
-
-	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).ReserveInventory, orderID, submitted.CartItems).Get(ctx, nil); err != nil {
-		logger.Error("Failed to reserve inventory", "err", err)
+	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).AuthorizePayment, submitted.Total, req.CreditCard).Get(ctx, &authID); err != nil {
+		logger.Error("Failed to authorize payment", "err", err)
 		return nil, err
 	}
+
+	// Reserve inventory (register compensation first)
 	undo.add(func(c workflow.Context) {
 		if rerr := workflow.ExecuteActivity(c, (*CheckoutActivities).ReleaseInventory, orderID).Get(c, nil); rerr != nil {
 			logger.Error("Failed to release inventory", "order", orderID, "err", rerr)
 		}
 	})
+	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).ReserveInventory, orderID, submitted.CartItems).Get(ctx, nil); err != nil {
+		logger.Error("Failed to reserve inventory", "err", err)
+		return nil, err
+	}
 
+	// Create a shipment. If failed, will release inventory and rollback authorization.
+	// If a shipping label was created and failed, do we even care? If so, add idempotent compensation
 	var trackingID string
 	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).CreateShipment, req.Address, submitted.CartItems).Get(ctx, &trackingID); err != nil {
 		logger.Error("Failed to create shipment", "err", err)
@@ -90,9 +96,9 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 		logger.Error("Failed to capture payment", "err", err)
 		return nil, err
 	}
-	logger.Info("payment captured", "transaction ID", txID)
+	logger.Info("Payment captured", "Transaction ID", txID)
 
-	// Payment is captured: nothing below may fail the order or trigger compensation.
+	// Payment is captured. Nothing below may fail the order or trigger compensation.
 	undo = nil
 
 	result = &pb.OrderResult{
