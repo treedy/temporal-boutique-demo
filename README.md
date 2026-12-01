@@ -1,8 +1,22 @@
 <!-- <p align="center">
 <img src="/src/frontend/static/icons/Hipster_HeroLogoMaroon.svg" width="300" alt="Online Boutique" />
 </p> -->
-![Continuous Integration](https://github.com/GoogleCloudPlatform/microservices-demo/workflows/Continuous%20Integration%20-%20Main/Release/badge.svg)
+# Temporal Demo
+This fork is only for a demo of an order process using Temporal.
 
+Changes of note:
+* The synchronous checkout flow in `checkoutservice` was replaced with a durable Temporal workflow (`PlaceOrderWorkflow`) backed by a dedicated worker. Includes **six-step order saga & compensations**.
+* New `inventoryservice` microservice.
+* Two-phase payments in `paymentservice` with compensation
+* Demo fault-injection hooks
+
+[Quick link](https://github.com/GoogleCloudPlatform/microservices-demo/compare/main...treedy:temporal-boutique-demo:tmprl-demo) for all changes since fork.
+
+## New Architecture Diagram
+[![Architecture of
+microservices](/docs/img/temporal-arch-diagram.png)](/docs/img/temporal-arch-diagram.png)
+
+# Original Information Below
 **Online Boutique** is a cloud-first microservices demo application.  The application is a
 web-based e-commerce app where users can browse items, add them to the cart, and purchase them.
 
