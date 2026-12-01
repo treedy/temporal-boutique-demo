@@ -52,10 +52,10 @@ class HipsterShopServer {
   }
 
   unary (name, method) {
-    return (call, callback) => {
+    return async (call, callback) => {
       try {
         logger.info(`PaymentService#${name} invoked`);
-        callback(null, this.authorizations[method](call.request));
+        callback(null, await this.authorizations[method](call.request));
       } catch (err) {
         console.warn(err);
         callback(err);

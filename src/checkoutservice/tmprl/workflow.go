@@ -26,7 +26,10 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 	logger := workflow.GetLogger(ctx)
 	stepCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 5 * time.Second,
-		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 5},
+		RetryPolicy: &temporal.RetryPolicy{
+			MaximumAttempts: 50, // Normally lower, but need time for injected error & recovery
+			MaximumInterval: 15 * time.Second,
+		},
 	})
 	// Compensation must keep trying: a lost void or release leaks money or stock.
 	undoCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
