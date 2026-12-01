@@ -33,17 +33,6 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 		StartToCloseTimeout: 5 * time.Second,
 		RetryPolicy:         &temporal.RetryPolicy{MaximumInterval: 30 * time.Second},
 	})
-	// Once payment is captured the order is a success; these steps are retried
-	// generously and never reverse it.
-	postCaptureCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: 10 * time.Second,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2,
-			MaximumInterval:    time.Minute,
-			MaximumAttempts:    10,
-		},
-	})
 
 	// Run compensations, if any,  at function exit
 	var undo compensations
@@ -109,11 +98,32 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 		Items:              submitted.OrderItems,
 	}
 
-	if cerr := workflow.ExecuteActivity(postCaptureCtx, (*CheckoutActivities).ClearCart, req.UserId).Get(ctx, nil); cerr != nil {
-		logger.Error("Failed to clear cart; order still succeeds", "order", orderID, "err", cerr)
-	}
+	// Once payment is captured the order is a success; these steps are retried
+	// generously and never reverse it.
+	postCaptureCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 10 * time.Second,
+		RetryPolicy: &temporal.RetryPolicy{
+			InitialInterval:    time.Second,
+			BackoffCoefficient: 2,
+			MaximumInterval:    time.Minute,
+			MaximumAttempts:    10,
+		},
+	})
+
+	// Clear the cart asynchronously
+	logger.Debug("Clear cart started async")
+	cwf := workflow.ExecuteActivity(postCaptureCtx, (*CheckoutActivities).ClearCart, req.UserId)
+
+	// We *could* send the email asynchronously by using a child workflow
+	// with ParentClosePolicy set to PARENT_CLOSE_POLICY_ABANDON
+	// Likely to best be done in the email service itself.
 	if eerr := workflow.ExecuteActivity(postCaptureCtx, (*CheckoutActivities).SendConfirmationEmail, req.Email, result).Get(ctx, nil); eerr != nil {
 		logger.Error("Failed to send confirmation email; order still succeeds", "order", orderID, "err", eerr)
+	}
+
+	// Wait for clear cart to finish
+	if cerr := cwf.Get(ctx, nil); cerr != nil {
+		logger.Error("Failed to clear cart; order still succeeds", "order", orderID, "err", cerr)
 	}
 
 	return result, nil
