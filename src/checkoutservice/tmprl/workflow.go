@@ -76,7 +76,7 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 	}
 
 	// Create a shipment. If failed, will release inventory and rollback authorization.
-	// If a shipping label was created and failed, do we even care? If so, add idempotent compensation
+	// Should be sending the order ID (or some unique identifier here)
 	var trackingID string
 	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).CreateShipment, req.Address, submitted.CartItems).Get(ctx, &trackingID); err != nil {
 		logger.Error("Failed to create shipment", "err", err)

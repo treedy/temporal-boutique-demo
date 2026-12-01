@@ -141,6 +141,11 @@ func (s *server) GetQuote(ctx context.Context, in *pb.GetQuoteRequest) (*pb.GetQ
 
 // ShipOrder mocks that the requested items will be shipped.
 // It supplies a tracking ID for notional lookup of shipment delivery status.
+// If this was production, we'd use an order identifier to make sure we didn't
+// have duplicate order labels requested on retries. Either the external API
+// would need to be idempotent, or we'd have to track it in a strongly consistent
+// database and only request a new label if the INSERT (with unique, primary key
+// constraints) succeeded.
 func (s *server) ShipOrder(ctx context.Context, in *pb.ShipOrderRequest) (*pb.ShipOrderResponse, error) {
 	log.Info("[ShipOrder] received request")
 	defer log.Info("[ShipOrder] completed request")
