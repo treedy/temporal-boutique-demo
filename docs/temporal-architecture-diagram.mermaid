@@ -1,0 +1,63 @@
+architecture-beta
+    group temporal(cloud)[Temporal]
+    group boutique(server)[Boutique]
+
+    service user(internet)[Users]
+
+    service frontend(server)[Front End] in boutique
+    service cart(server)[Cart] in boutique
+    service cartdb(database)[Redis Cache] in boutique
+    service checkout(server)[Checkout] in boutique
+    service ads(server)[Ads] in boutique
+    service recs(server)[Recommendation] in boutique
+    service catalog(server)[Catalog] in boutique
+    service ship(server)[Shipping] in boutique
+    service currency(server)[Currency] in boutique
+    service pay(server)[Payment] in boutique
+    service email(server)[Email] in boutique
+    service inventory(server)[Inventory] in boutique
+    service worker(server)[Temporal Workers] in boutique
+
+    service server(server)[Temporal Server] in temporal
+
+    checkout:T -- B:server
+    server:B -- T:worker
+
+    user:B -- T:frontend
+
+    frontend:R -- L:checkout
+    frontend:B -- T:ads
+    frontend:B -- T:recs
+    frontend:B -- T:catalog
+    frontend:B -- T:cart
+    frontend:B -- T:ship
+    frontend:B -- T:currency
+
+    worker:B -- T:catalog
+    worker:B -- T:cart
+    worker:B -- T:ship
+    worker:B -- T:currency
+    worker:R -- L:pay
+    worker:R -- L:email
+    worker:R -- L:inventory
+
+    recs:R -- L:catalog
+
+    cart:B -- T:cartdb
+    pay:B -- T:cartdb
+
+    align row user server
+    align row frontend checkout worker inventory
+    %% align row frontend email
+    align column server worker
+
+
+    align column inventory email pay
+    align column user frontend
+    align row ads recs catalog cart ship currency pay
+    align column checkout cart
+
+  %% Style
+  %% style font-family: Arial, Helvetica, sans-serif;
+  %% style fill: #241d3b;
+
