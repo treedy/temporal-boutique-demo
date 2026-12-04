@@ -87,6 +87,10 @@ type checkoutService struct {
 
 	paymentSvcAddr string
 	paymentSvcConn *grpc.ClientConn
+
+	redisAddr     string
+	cardStore     creditCardStore
+	runWorkflowFn func(ctx context.Context, input tmprl.PlaceOrderInput) (*pb.OrderResult, error)
 }
 
 func main() {
@@ -118,6 +122,8 @@ func main() {
 	mustMapEnv(&svc.currencySvcAddr, "CURRENCY_SERVICE_ADDR")
 	mustMapEnv(&svc.emailSvcAddr, "EMAIL_SERVICE_ADDR")
 	mustMapEnv(&svc.paymentSvcAddr, "PAYMENT_SERVICE_ADDR")
+	mustMapEnv(&svc.redisAddr, "REDIS_ADDR")
+	svc.cardStore = newRedisCardStore(svc.redisAddr)
 
 	mustConnGRPC(ctx, &svc.shippingSvcConn, svc.shippingSvcAddr)
 	mustConnGRPC(ctx, &svc.productCatalogSvcConn, svc.productCatalogSvcAddr)
@@ -231,22 +237,27 @@ func (cs *checkoutService) Watch(req *healthpb.HealthCheckRequest, ws healthpb.H
 	return status.Errorf(codes.Unimplemented, "health check via Watch not implemented")
 }
 
-func (cs *checkoutService) runWorkflow(ctx context.Context, req *pb.PlaceOrderRequest, orderID *string) (*pb.OrderResult, error) {
+func (cs *checkoutService) runWorkflow(ctx context.Context, input tmprl.PlaceOrderInput) (*pb.OrderResult, error) {
 	opts, err := envconfig.LoadDefaultClientOptions()
+	if err != nil {
+		log.Error("Unable to load Temporal client options: ", err)
+		return nil, err
+	}
 	log.Info("client options:", opts)
 	c, err := client.Dial(opts)
 
 	if err != nil {
-		log.Fatalln("Unable to create client", err)
+		log.Error("Unable to create Temporal client: ", err)
+		return nil, err
 	}
 	defer c.Close()
 
 	wfOptions := client.StartWorkflowOptions{
-		ID:        *orderID,
+		ID:        input.OrderID,
 		TaskQueue: tmprl.OrderQueue,
 	}
 
-	wf, err := c.ExecuteWorkflow(ctx, wfOptions, tmprl.PlaceOrderWorkflow, req, *orderID)
+	wf, err := c.ExecuteWorkflow(ctx, wfOptions, tmprl.PlaceOrderWorkflow, input)
 	if err != nil {
 		log.Error("Workflow Execute failed: ", err)
 		return nil, err
@@ -261,6 +272,13 @@ func (cs *checkoutService) runWorkflow(ctx context.Context, req *pb.PlaceOrderRe
 	return orderResult, nil
 }
 
+func (cs *checkoutService) executeWorkflow(ctx context.Context, input tmprl.PlaceOrderInput) (*pb.OrderResult, error) {
+	if cs.runWorkflowFn != nil {
+		return cs.runWorkflowFn(ctx, input)
+	}
+	return cs.runWorkflow(ctx, input)
+}
+
 func (cs *checkoutService) PlaceOrder(ctx context.Context, req *pb.PlaceOrderRequest) (*pb.PlaceOrderResponse, error) {
 	log.Infof("[PlaceOrder] user_id=%q user_currency=%q", req.UserId, req.UserCurrency)
 
@@ -269,7 +287,34 @@ func (cs *checkoutService) PlaceOrder(ctx context.Context, req *pb.PlaceOrderReq
 		return nil, status.Errorf(codes.Internal, "failed to generate order uuid")
 	}
 	orderIDString := orderID.String()
-	orderResult, wferr := cs.runWorkflow(ctx, req, &orderIDString)
+	cardKey := creditCardKey(orderIDString)
+
+	if err := cs.cardStore.Save(ctx, cardKey, req.CreditCard, creditCardTTL); err != nil {
+		log.Errorf("Failed to store credit card in Redis for order %s: %v", orderIDString, err)
+		return nil, status.Errorf(codes.Internal, "failed to store credit card: %v", err)
+	}
+
+	input := tmprl.PlaceOrderInput{
+		OrderID:       orderIDString,
+		UserID:        req.UserId,
+		UserCurrency:  req.UserCurrency,
+		Address:       req.Address,
+		Email:         req.Email,
+		CreditCardKey: cardKey,
+	}
+
+	orderResult, wferr := cs.executeWorkflow(ctx, input)
+
+	// Attempt a single best-effort delete once the workflow finishes (or fails to start).
+	// Skip cleanup if the caller's gRPC context was cancelled while the workflow may still be running.
+	if ctx.Err() == nil {
+		delCtx, cancel := context.WithTimeout(context.Background(), creditCardDeleteTTL)
+		defer cancel()
+		if derr := cs.cardStore.Delete(delCtx, cardKey); derr != nil {
+			log.Warnf("Failed to delete credit card key %s from Redis (will expire via TTL): %v", cardKey, derr)
+		}
+	}
+
 	if wferr != nil {
 		log.Error("Failed to get orderResult", wferr)
 		return nil, wferr

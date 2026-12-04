@@ -55,23 +55,23 @@ type SubmitOrderResult struct {
 }
 
 // ACTIVITY: SubmitOrder (cart, pricing, shipping quote, total)
-func (ca *CheckoutActivities) SubmitOrder(ctx context.Context, req *pb.PlaceOrderRequest) (*SubmitOrderResult, error) {
-	cartItems, err := ca.GetUserCart(ctx, req.UserId)
+func (ca *CheckoutActivities) SubmitOrder(ctx context.Context, input PlaceOrderInput) (*SubmitOrderResult, error) {
+	cartItems, err := ca.GetUserCart(ctx, input.UserID)
 	if err != nil {
 		return nil, err
 	}
 	if len(cartItems) < 1 {
-		return nil, fmt.Errorf("no items in cart for user %q", req.UserId)
+		return nil, fmt.Errorf("no items in cart for user %q", input.UserID)
 	}
-	orderItems, err := ca.PrepOrderItems(ctx, cartItems, req.UserCurrency)
+	orderItems, err := ca.PrepOrderItems(ctx, cartItems, input.UserCurrency)
 	if err != nil {
 		return nil, err
 	}
-	shippingCost, err := ca.QuoteShipping(ctx, req.Address, cartItems, req.UserCurrency)
+	shippingCost, err := ca.QuoteShipping(ctx, input.Address, cartItems, input.UserCurrency)
 	if err != nil {
 		return nil, err
 	}
-	total := pb.Money{CurrencyCode: req.UserCurrency}
+	total := pb.Money{CurrencyCode: input.UserCurrency}
 	total, err = money.Sum(total, *shippingCost)
 	if err != nil {
 		return nil, err
@@ -131,10 +131,10 @@ func (ca *CheckoutActivities) QuoteShipping(ctx context.Context, address *pb.Add
 }
 
 // ACTIVITY: AuthorizePayment
-func (ca *CheckoutActivities) AuthorizePayment(ctx context.Context, amount *pb.Money, paymentInfo *pb.CreditCardInfo) (string, error) {
+func (ca *CheckoutActivities) AuthorizePayment(ctx context.Context, amount *pb.Money, creditCardKey string) (string, error) {
 	resp, err := pb.NewPaymentServiceClient(ca.paymentSvcConn).Authorize(ctx, &pb.AuthorizeRequest{
-		Amount:     amount,
-		CreditCard: paymentInfo})
+		Amount:        amount,
+		CreditCardKey: creditCardKey})
 	if err != nil {
 		return "", activityError("could not authorize payment", err)
 	}

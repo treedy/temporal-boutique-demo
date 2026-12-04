@@ -22,7 +22,18 @@ func (c compensations) run(ctx workflow.Context) {
 	}
 }
 
-func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID string) (result *pb.OrderResult, err error) {
+// PlaceOrderInput is the workflow input for PlaceOrderWorkflow.
+// It intentionally excludes raw credit card details so they never enter Temporal history.
+type PlaceOrderInput struct {
+	OrderID       string
+	UserID        string
+	UserCurrency  string
+	Address       *pb.Address
+	Email         string
+	CreditCardKey string
+}
+
+func PlaceOrderWorkflow(ctx workflow.Context, input PlaceOrderInput) (result *pb.OrderResult, err error) {
 	logger := workflow.GetLogger(ctx)
 	stepCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 5 * time.Second,
@@ -47,8 +58,8 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 
 	// Massage the request into order data
 	var submitted SubmitOrderResult
-	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).SubmitOrder, req).Get(ctx, &submitted); err != nil {
-		logger.Error("Failed to submit order", "order", orderID, "err", err)
+	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).SubmitOrder, input).Get(ctx, &submitted); err != nil {
+		logger.Error("Failed to submit order", "order", input.OrderID, "err", err)
 		return nil, err
 	}
 
@@ -59,18 +70,18 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 			logger.Error("Failed to void payment", "authorization", authID, "err", verr)
 		}
 	})
-	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).AuthorizePayment, submitted.Total, req.CreditCard).Get(ctx, &authID); err != nil {
+	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).AuthorizePayment, submitted.Total, input.CreditCardKey).Get(ctx, &authID); err != nil {
 		logger.Error("Failed to authorize payment", "err", err)
 		return nil, err
 	}
 
 	// Reserve inventory (register compensation first)
 	undo.add(func(c workflow.Context) {
-		if rerr := workflow.ExecuteActivity(c, (*CheckoutActivities).ReleaseInventory, orderID).Get(c, nil); rerr != nil {
-			logger.Error("Failed to release inventory", "order", orderID, "err", rerr)
+		if rerr := workflow.ExecuteActivity(c, (*CheckoutActivities).ReleaseInventory, input.OrderID).Get(c, nil); rerr != nil {
+			logger.Error("Failed to release inventory", "order", input.OrderID, "err", rerr)
 		}
 	})
-	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).ReserveInventory, orderID, submitted.CartItems).Get(ctx, nil); err != nil {
+	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).ReserveInventory, input.OrderID, submitted.CartItems).Get(ctx, nil); err != nil {
 		logger.Error("Failed to reserve inventory", "err", err)
 		return nil, err
 	}
@@ -78,7 +89,7 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 	// Create a shipment. If failed, will release inventory and rollback authorization.
 	// Should be sending the order ID (or some unique identifier here)
 	var trackingID string
-	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).CreateShipment, req.Address, submitted.CartItems).Get(ctx, &trackingID); err != nil {
+	if err = workflow.ExecuteActivity(stepCtx, (*CheckoutActivities).CreateShipment, input.Address, submitted.CartItems).Get(ctx, &trackingID); err != nil {
 		logger.Error("Failed to create shipment", "err", err)
 		return nil, err
 	}
@@ -94,10 +105,10 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 	undo = nil
 
 	result = &pb.OrderResult{
-		OrderId:            orderID,
+		OrderId:            input.OrderID,
 		ShippingTrackingId: trackingID,
 		ShippingCost:       submitted.ShippingCost,
-		ShippingAddress:    req.Address,
+		ShippingAddress:    input.Address,
 		Items:              submitted.OrderItems,
 	}
 
@@ -115,18 +126,18 @@ func PlaceOrderWorkflow(ctx workflow.Context, req *pb.PlaceOrderRequest, orderID
 
 	// Clear the cart asynchronously
 	logger.Debug("Clear cart started async")
-	cwf := workflow.ExecuteActivity(postCaptureCtx, (*CheckoutActivities).ClearCart, req.UserId)
+	cwf := workflow.ExecuteActivity(postCaptureCtx, (*CheckoutActivities).ClearCart, input.UserID)
 
 	// We *could* send the email asynchronously by using a child workflow
 	// with ParentClosePolicy set to PARENT_CLOSE_POLICY_ABANDON
 	// Likely to best be done in the email service itself.
-	if eerr := workflow.ExecuteActivity(postCaptureCtx, (*CheckoutActivities).SendConfirmationEmail, req.Email, result).Get(ctx, nil); eerr != nil {
-		logger.Error("Failed to send confirmation email; order still succeeds", "order", orderID, "err", eerr)
+	if eerr := workflow.ExecuteActivity(postCaptureCtx, (*CheckoutActivities).SendConfirmationEmail, input.Email, result).Get(ctx, nil); eerr != nil {
+		logger.Error("Failed to send confirmation email; order still succeeds", "order", input.OrderID, "err", eerr)
 	}
 
 	// Wait for clear cart to finish
 	if cerr := cwf.Get(ctx, nil); cerr != nil {
-		logger.Error("Failed to clear cart; order still succeeds", "order", orderID, "err", cerr)
+		logger.Error("Failed to clear cart; order still succeeds", "order", input.OrderID, "err", cerr)
 	}
 
 	return result, nil

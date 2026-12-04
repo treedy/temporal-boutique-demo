@@ -27,14 +27,20 @@ func TestPlaceOrderWorkflowHappyPath(t *testing.T) {
 
 	env.OnActivity(ca.SubmitOrder, mock.Anything, mock.Anything).Run(rec("SubmitOrder")).
 		Return(&SubmitOrderResult{CartItems: cart, OrderItems: []*pb.OrderItem{{Item: cart[0], Cost: cost}}, ShippingCost: cost, Total: total}, nil)
-	env.OnActivity(ca.AuthorizePayment, mock.Anything, mock.Anything, mock.Anything).Run(rec("AuthorizePayment")).Return("auth-1", nil)
+	env.OnActivity(ca.AuthorizePayment, mock.Anything, mock.Anything, "credit_card:order-1").Run(rec("AuthorizePayment")).Return("auth-1", nil)
 	env.OnActivity(ca.ReserveInventory, mock.Anything, "order-1", mock.Anything).Run(rec("ReserveInventory")).Return(nil)
 	env.OnActivity(ca.CreateShipment, mock.Anything, mock.Anything, mock.Anything).Run(rec("CreateShipment")).Return("track-1", nil)
 	env.OnActivity(ca.CapturePayment, mock.Anything, "auth-1").Run(rec("CapturePayment")).Return("tx-1", nil)
 	env.OnActivity(ca.ClearCart, mock.Anything, "u1").Run(rec("ClearCart")).Return(nil)
 	env.OnActivity(ca.SendConfirmationEmail, mock.Anything, "a@b.c", mock.Anything).Run(rec("SendConfirmationEmail")).Return(nil)
 
-	env.ExecuteWorkflow(PlaceOrderWorkflow, &pb.PlaceOrderRequest{UserId: "u1", Email: "a@b.c", UserCurrency: "USD"}, "order-1")
+	env.ExecuteWorkflow(PlaceOrderWorkflow, PlaceOrderInput{
+		OrderID:       "order-1",
+		UserID:        "u1",
+		Email:         "a@b.c",
+		UserCurrency:  "USD",
+		CreditCardKey: "credit_card:order-1",
+	})
 
 	require.True(t, env.IsWorkflowCompleted())
 	require.NoError(t, env.GetWorkflowError())
@@ -74,7 +80,12 @@ func (f wfFixture) record(name string) func(mock.Arguments) {
 }
 
 func (f wfFixture) run() {
-	f.env.ExecuteWorkflow(PlaceOrderWorkflow, &pb.PlaceOrderRequest{UserId: "u1", Email: "a@b.c"}, "order-1")
+	f.env.ExecuteWorkflow(PlaceOrderWorkflow, PlaceOrderInput{
+		OrderID:       "order-1",
+		UserID:        "u1",
+		Email:         "a@b.c",
+		CreditCardKey: "credit_card:order-1",
+	})
 }
 
 func rejected(msg string) error {
@@ -95,7 +106,7 @@ func TestPlaceOrderWorkflowOutOfStockVoidsPayment(t *testing.T) {
 	f.env.OnActivity(f.ca.ReserveInventory, mock.Anything, mock.Anything, mock.Anything).Return(rejected("out of stock"))
 	f.run()
 	require.Error(t, f.env.GetWorkflowError())
-	require.Equal(t, []string{"SubmitOrder", "AuthorizePayment", "VoidPayment"}, *f.log)
+	require.Equal(t, []string{"SubmitOrder", "AuthorizePayment", "ReleaseInventory", "VoidPayment"}, *f.log)
 }
 
 func TestPlaceOrderWorkflowShipmentFailureCompensatesInReverse(t *testing.T) {
