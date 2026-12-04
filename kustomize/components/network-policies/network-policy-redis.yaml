@@ -28,6 +28,12 @@ spec:
     - podSelector:
         matchLabels:
           app: cartservice
+    - podSelector:
+        matchLabels:
+          app: checkoutservice
+    - podSelector:
+        matchLabels:
+          app: paymentservice
     ports:
      - port: 6379
        protocol: TCP

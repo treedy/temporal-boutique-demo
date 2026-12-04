@@ -69,6 +69,8 @@ spec:
             value: "currencyservice:7000"
           - name: CART_SERVICE_ADDR
             value: "cartservice:7070"
+          - name: REDIS_ADDR
+            value: "redis-cart:6379"
           - name: TEMPORAL_API_KEY
             valueFrom:
               secretKeyRef:
