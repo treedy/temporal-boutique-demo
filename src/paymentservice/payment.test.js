@@ -14,9 +14,24 @@ const amount = { currency_code: 'USD', units: 10, nanos: 0 };
 
 let hs;
 let client;
+let redisClient;
+
+function createInMemoryRedis () {
+  const store = new Map();
+  return {
+    connect: async () => {},
+    get: async (key) => (store.has(key) ? store.get(key) : null),
+    set: async (key, val) => { store.set(key, val); },
+    quit: async () => {}
+  };
+}
 
 test.before(async () => {
   hs = new HipsterShopServer(path.join(__dirname, 'proto'), 0);
+  if (!process.env.REDIS_ADDR) {
+    hs.authorizations.client = createInMemoryRedis();
+  }
+  redisClient = hs.authorizations.client;
   const port = await new Promise((resolve, reject) =>
     hs.server.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(),
       (err, p) => (err ? reject(err) : resolve(p))));
@@ -24,9 +39,12 @@ test.before(async () => {
   client = new Payment(`127.0.0.1:${port}`, grpc.credentials.createInsecure());
 });
 
-test.after(() => {
+test.after(async () => {
   client.close();
   hs.server.forceShutdown();
+  if (hs.authorizations.ready) {
+    await redisClient.quit();
+  }
 });
 
 const call = (method, req) => new Promise((resolve, reject) =>
@@ -35,8 +53,16 @@ const call = (method, req) => new Promise((resolve, reject) =>
 const rejectsWith = (promise, code) =>
   assert.rejects(promise, (err) => err.code === code);
 
-const authorize = async () =>
-  (await call('authorize', { amount, credit_card: card })).authorization_id;
+const seedCard = async (key, cc) => {
+  await hs.authorizations.connect();
+  await redisClient.set(key, JSON.stringify(cc));
+  return key;
+};
+
+const authorize = async (key = 'credit_card:test-order-valid', cc = card) => {
+  await seedCard(key, cc);
+  return (await call('authorize', { amount, credit_card_key: key })).authorization_id;
+};
 
 test('charge is unchanged', async () => {
   const res = await call('charge', { amount, credit_card: card });
@@ -46,10 +72,22 @@ test('charge is unchanged', async () => {
 test('authorize returns an id and rejects invalid cards like charge', async () => {
   assert.ok(await authorize());
   const bad = { ...card, credit_card_number: '1234' };
+  const badKey = await seedCard('credit_card:test-order-bad', bad);
   const expected = await call('charge', { amount, credit_card: bad }).catch((e) => e);
-  const actual = await call('authorize', { amount, credit_card: bad }).catch((e) => e);
+  const actual = await call('authorize', { amount, credit_card_key: badKey }).catch((e) => e);
   assert.ok(expected instanceof Error);
   assert.strictEqual(actual.message, expected.message);
+});
+
+test('authorize returns NOT_FOUND when credit card key is missing or expired', async () => {
+  await rejectsWith(
+    call('authorize', { amount, credit_card_key: 'credit_card:does-not-exist' }),
+    grpc.status.NOT_FOUND
+  );
+  await rejectsWith(
+    call('authorize', { amount, credit_card_key: '' }),
+    grpc.status.NOT_FOUND
+  );
 });
 
 test('capture is idempotent', async () => {

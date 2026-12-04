@@ -199,7 +199,7 @@ message ChargeResponse {
 
 message AuthorizeRequest {
     Money amount = 1;
-    CreditCardInfo credit_card = 2;
+    string credit_card_key = 2;
 }
 
 message AuthorizeResponse {

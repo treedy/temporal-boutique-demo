@@ -21,7 +21,7 @@ class AuthorizationStore {
   }
 
   async authorize (request) {
-    const cc = request.credit_card;
+    const cc = await this.getCreditCard(request.credit_card_key);
     validateCard(cc);
     // const authorizationId = uuidv4();
     // Authorization ID *should* come from an idempotent service/Activity.
@@ -68,6 +68,14 @@ class AuthorizationStore {
     auth.state = 'VOIDED';
     await this.save(request.authorization_id, auth);
     return {};
+  }
+
+  async getCreditCard (key) {
+    if (!key) { throw statusError(grpc.status.NOT_FOUND, 'Missing credit card key'); }
+    await this.connect();
+    const raw = await this.client.get(key);
+    if (!raw) { throw statusError(grpc.status.NOT_FOUND, `Credit card not found for key ${key}`); }
+    return JSON.parse(raw);
   }
 
   async get (id) {

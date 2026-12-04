@@ -1276,7 +1276,7 @@ func (x *ChargeResponse) GetTransactionId() string {
 type AuthorizeRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Amount        *Money                 `protobuf:"bytes,1,opt,name=amount,proto3" json:"amount,omitempty"`
-	CreditCard    *CreditCardInfo        `protobuf:"bytes,2,opt,name=credit_card,json=creditCard,proto3" json:"credit_card,omitempty"`
+	CreditCardKey string                 `protobuf:"bytes,2,opt,name=credit_card_key,json=creditCardKey,proto3" json:"credit_card_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1318,11 +1318,11 @@ func (x *AuthorizeRequest) GetAmount() *Money {
 	return nil
 }
 
-func (x *AuthorizeRequest) GetCreditCard() *CreditCardInfo {
+func (x *AuthorizeRequest) GetCreditCardKey() string {
 	if x != nil {
-		return x.CreditCard
+		return x.CreditCardKey
 	}
-	return nil
+	return ""
 }
 
 type AuthorizeResponse struct {
@@ -2209,11 +2209,10 @@ const file_demo_proto_rawDesc = "" +
 	"\vcredit_card\x18\x02 \x01(\v2\x1b.hipstershop.CreditCardInfoR\n" +
 	"creditCard\"7\n" +
 	"\x0eChargeResponse\x12%\n" +
-	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\"|\n" +
+	"\x0etransaction_id\x18\x01 \x01(\tR\rtransactionId\"f\n" +
 	"\x10AuthorizeRequest\x12*\n" +
-	"\x06amount\x18\x01 \x01(\v2\x12.hipstershop.MoneyR\x06amount\x12<\n" +
-	"\vcredit_card\x18\x02 \x01(\v2\x1b.hipstershop.CreditCardInfoR\n" +
-	"creditCard\">\n" +
+	"\x06amount\x18\x01 \x01(\v2\x12.hipstershop.MoneyR\x06amount\x12&\n" +
+	"\x0fcredit_card_key\x18\x02 \x01(\tR\rcreditCardKey\">\n" +
 	"\x11AuthorizeResponse\x12)\n" +
 	"\x10authorization_id\x18\x01 \x01(\tR\x0fauthorizationId\";\n" +
 	"\x0eCaptureRequest\x12)\n" +
@@ -2366,65 +2365,64 @@ var file_demo_proto_depIdxs = []int32{
 	18, // 11: hipstershop.ChargeRequest.amount:type_name -> hipstershop.Money
 	21, // 12: hipstershop.ChargeRequest.credit_card:type_name -> hipstershop.CreditCardInfo
 	18, // 13: hipstershop.AuthorizeRequest.amount:type_name -> hipstershop.Money
-	21, // 14: hipstershop.AuthorizeRequest.credit_card:type_name -> hipstershop.CreditCardInfo
-	0,  // 15: hipstershop.ReserveInventoryRequest.items:type_name -> hipstershop.CartItem
-	0,  // 16: hipstershop.OrderItem.item:type_name -> hipstershop.CartItem
-	18, // 17: hipstershop.OrderItem.cost:type_name -> hipstershop.Money
-	18, // 18: hipstershop.OrderResult.shipping_cost:type_name -> hipstershop.Money
-	17, // 19: hipstershop.OrderResult.shipping_address:type_name -> hipstershop.Address
-	33, // 20: hipstershop.OrderResult.items:type_name -> hipstershop.OrderItem
-	34, // 21: hipstershop.SendOrderConfirmationRequest.order:type_name -> hipstershop.OrderResult
-	17, // 22: hipstershop.PlaceOrderRequest.address:type_name -> hipstershop.Address
-	21, // 23: hipstershop.PlaceOrderRequest.credit_card:type_name -> hipstershop.CreditCardInfo
-	34, // 24: hipstershop.PlaceOrderResponse.order:type_name -> hipstershop.OrderResult
-	40, // 25: hipstershop.AdResponse.ads:type_name -> hipstershop.Ad
-	1,  // 26: hipstershop.CartService.AddItem:input_type -> hipstershop.AddItemRequest
-	3,  // 27: hipstershop.CartService.GetCart:input_type -> hipstershop.GetCartRequest
-	2,  // 28: hipstershop.CartService.EmptyCart:input_type -> hipstershop.EmptyCartRequest
-	6,  // 29: hipstershop.RecommendationService.ListRecommendations:input_type -> hipstershop.ListRecommendationsRequest
-	5,  // 30: hipstershop.ProductCatalogService.ListProducts:input_type -> hipstershop.Empty
-	10, // 31: hipstershop.ProductCatalogService.GetProduct:input_type -> hipstershop.GetProductRequest
-	11, // 32: hipstershop.ProductCatalogService.SearchProducts:input_type -> hipstershop.SearchProductsRequest
-	13, // 33: hipstershop.ShippingService.GetQuote:input_type -> hipstershop.GetQuoteRequest
-	15, // 34: hipstershop.ShippingService.ShipOrder:input_type -> hipstershop.ShipOrderRequest
-	5,  // 35: hipstershop.CurrencyService.GetSupportedCurrencies:input_type -> hipstershop.Empty
-	20, // 36: hipstershop.CurrencyService.Convert:input_type -> hipstershop.CurrencyConversionRequest
-	22, // 37: hipstershop.PaymentService.Charge:input_type -> hipstershop.ChargeRequest
-	24, // 38: hipstershop.PaymentService.Authorize:input_type -> hipstershop.AuthorizeRequest
-	26, // 39: hipstershop.PaymentService.Capture:input_type -> hipstershop.CaptureRequest
-	28, // 40: hipstershop.PaymentService.Void:input_type -> hipstershop.VoidRequest
-	29, // 41: hipstershop.InventoryService.ReserveInventory:input_type -> hipstershop.ReserveInventoryRequest
-	30, // 42: hipstershop.InventoryService.ReleaseInventory:input_type -> hipstershop.ReleaseInventoryRequest
-	31, // 43: hipstershop.InventoryService.GetStock:input_type -> hipstershop.GetStockRequest
-	35, // 44: hipstershop.EmailService.SendOrderConfirmation:input_type -> hipstershop.SendOrderConfirmationRequest
-	36, // 45: hipstershop.CheckoutService.PlaceOrder:input_type -> hipstershop.PlaceOrderRequest
-	38, // 46: hipstershop.AdService.GetAds:input_type -> hipstershop.AdRequest
-	5,  // 47: hipstershop.CartService.AddItem:output_type -> hipstershop.Empty
-	4,  // 48: hipstershop.CartService.GetCart:output_type -> hipstershop.Cart
-	5,  // 49: hipstershop.CartService.EmptyCart:output_type -> hipstershop.Empty
-	7,  // 50: hipstershop.RecommendationService.ListRecommendations:output_type -> hipstershop.ListRecommendationsResponse
-	9,  // 51: hipstershop.ProductCatalogService.ListProducts:output_type -> hipstershop.ListProductsResponse
-	8,  // 52: hipstershop.ProductCatalogService.GetProduct:output_type -> hipstershop.Product
-	12, // 53: hipstershop.ProductCatalogService.SearchProducts:output_type -> hipstershop.SearchProductsResponse
-	14, // 54: hipstershop.ShippingService.GetQuote:output_type -> hipstershop.GetQuoteResponse
-	16, // 55: hipstershop.ShippingService.ShipOrder:output_type -> hipstershop.ShipOrderResponse
-	19, // 56: hipstershop.CurrencyService.GetSupportedCurrencies:output_type -> hipstershop.GetSupportedCurrenciesResponse
-	18, // 57: hipstershop.CurrencyService.Convert:output_type -> hipstershop.Money
-	23, // 58: hipstershop.PaymentService.Charge:output_type -> hipstershop.ChargeResponse
-	25, // 59: hipstershop.PaymentService.Authorize:output_type -> hipstershop.AuthorizeResponse
-	27, // 60: hipstershop.PaymentService.Capture:output_type -> hipstershop.CaptureResponse
-	5,  // 61: hipstershop.PaymentService.Void:output_type -> hipstershop.Empty
-	5,  // 62: hipstershop.InventoryService.ReserveInventory:output_type -> hipstershop.Empty
-	5,  // 63: hipstershop.InventoryService.ReleaseInventory:output_type -> hipstershop.Empty
-	32, // 64: hipstershop.InventoryService.GetStock:output_type -> hipstershop.GetStockResponse
-	5,  // 65: hipstershop.EmailService.SendOrderConfirmation:output_type -> hipstershop.Empty
-	37, // 66: hipstershop.CheckoutService.PlaceOrder:output_type -> hipstershop.PlaceOrderResponse
-	39, // 67: hipstershop.AdService.GetAds:output_type -> hipstershop.AdResponse
-	47, // [47:68] is the sub-list for method output_type
-	26, // [26:47] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	0,  // 14: hipstershop.ReserveInventoryRequest.items:type_name -> hipstershop.CartItem
+	0,  // 15: hipstershop.OrderItem.item:type_name -> hipstershop.CartItem
+	18, // 16: hipstershop.OrderItem.cost:type_name -> hipstershop.Money
+	18, // 17: hipstershop.OrderResult.shipping_cost:type_name -> hipstershop.Money
+	17, // 18: hipstershop.OrderResult.shipping_address:type_name -> hipstershop.Address
+	33, // 19: hipstershop.OrderResult.items:type_name -> hipstershop.OrderItem
+	34, // 20: hipstershop.SendOrderConfirmationRequest.order:type_name -> hipstershop.OrderResult
+	17, // 21: hipstershop.PlaceOrderRequest.address:type_name -> hipstershop.Address
+	21, // 22: hipstershop.PlaceOrderRequest.credit_card:type_name -> hipstershop.CreditCardInfo
+	34, // 23: hipstershop.PlaceOrderResponse.order:type_name -> hipstershop.OrderResult
+	40, // 24: hipstershop.AdResponse.ads:type_name -> hipstershop.Ad
+	1,  // 25: hipstershop.CartService.AddItem:input_type -> hipstershop.AddItemRequest
+	3,  // 26: hipstershop.CartService.GetCart:input_type -> hipstershop.GetCartRequest
+	2,  // 27: hipstershop.CartService.EmptyCart:input_type -> hipstershop.EmptyCartRequest
+	6,  // 28: hipstershop.RecommendationService.ListRecommendations:input_type -> hipstershop.ListRecommendationsRequest
+	5,  // 29: hipstershop.ProductCatalogService.ListProducts:input_type -> hipstershop.Empty
+	10, // 30: hipstershop.ProductCatalogService.GetProduct:input_type -> hipstershop.GetProductRequest
+	11, // 31: hipstershop.ProductCatalogService.SearchProducts:input_type -> hipstershop.SearchProductsRequest
+	13, // 32: hipstershop.ShippingService.GetQuote:input_type -> hipstershop.GetQuoteRequest
+	15, // 33: hipstershop.ShippingService.ShipOrder:input_type -> hipstershop.ShipOrderRequest
+	5,  // 34: hipstershop.CurrencyService.GetSupportedCurrencies:input_type -> hipstershop.Empty
+	20, // 35: hipstershop.CurrencyService.Convert:input_type -> hipstershop.CurrencyConversionRequest
+	22, // 36: hipstershop.PaymentService.Charge:input_type -> hipstershop.ChargeRequest
+	24, // 37: hipstershop.PaymentService.Authorize:input_type -> hipstershop.AuthorizeRequest
+	26, // 38: hipstershop.PaymentService.Capture:input_type -> hipstershop.CaptureRequest
+	28, // 39: hipstershop.PaymentService.Void:input_type -> hipstershop.VoidRequest
+	29, // 40: hipstershop.InventoryService.ReserveInventory:input_type -> hipstershop.ReserveInventoryRequest
+	30, // 41: hipstershop.InventoryService.ReleaseInventory:input_type -> hipstershop.ReleaseInventoryRequest
+	31, // 42: hipstershop.InventoryService.GetStock:input_type -> hipstershop.GetStockRequest
+	35, // 43: hipstershop.EmailService.SendOrderConfirmation:input_type -> hipstershop.SendOrderConfirmationRequest
+	36, // 44: hipstershop.CheckoutService.PlaceOrder:input_type -> hipstershop.PlaceOrderRequest
+	38, // 45: hipstershop.AdService.GetAds:input_type -> hipstershop.AdRequest
+	5,  // 46: hipstershop.CartService.AddItem:output_type -> hipstershop.Empty
+	4,  // 47: hipstershop.CartService.GetCart:output_type -> hipstershop.Cart
+	5,  // 48: hipstershop.CartService.EmptyCart:output_type -> hipstershop.Empty
+	7,  // 49: hipstershop.RecommendationService.ListRecommendations:output_type -> hipstershop.ListRecommendationsResponse
+	9,  // 50: hipstershop.ProductCatalogService.ListProducts:output_type -> hipstershop.ListProductsResponse
+	8,  // 51: hipstershop.ProductCatalogService.GetProduct:output_type -> hipstershop.Product
+	12, // 52: hipstershop.ProductCatalogService.SearchProducts:output_type -> hipstershop.SearchProductsResponse
+	14, // 53: hipstershop.ShippingService.GetQuote:output_type -> hipstershop.GetQuoteResponse
+	16, // 54: hipstershop.ShippingService.ShipOrder:output_type -> hipstershop.ShipOrderResponse
+	19, // 55: hipstershop.CurrencyService.GetSupportedCurrencies:output_type -> hipstershop.GetSupportedCurrenciesResponse
+	18, // 56: hipstershop.CurrencyService.Convert:output_type -> hipstershop.Money
+	23, // 57: hipstershop.PaymentService.Charge:output_type -> hipstershop.ChargeResponse
+	25, // 58: hipstershop.PaymentService.Authorize:output_type -> hipstershop.AuthorizeResponse
+	27, // 59: hipstershop.PaymentService.Capture:output_type -> hipstershop.CaptureResponse
+	5,  // 60: hipstershop.PaymentService.Void:output_type -> hipstershop.Empty
+	5,  // 61: hipstershop.InventoryService.ReserveInventory:output_type -> hipstershop.Empty
+	5,  // 62: hipstershop.InventoryService.ReleaseInventory:output_type -> hipstershop.Empty
+	32, // 63: hipstershop.InventoryService.GetStock:output_type -> hipstershop.GetStockResponse
+	5,  // 64: hipstershop.EmailService.SendOrderConfirmation:output_type -> hipstershop.Empty
+	37, // 65: hipstershop.CheckoutService.PlaceOrder:output_type -> hipstershop.PlaceOrderResponse
+	39, // 66: hipstershop.AdService.GetAds:output_type -> hipstershop.AdResponse
+	46, // [46:67] is the sub-list for method output_type
+	25, // [25:46] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_demo_proto_init() }
