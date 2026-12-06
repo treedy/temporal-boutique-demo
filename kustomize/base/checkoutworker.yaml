@@ -75,6 +75,16 @@ spec:
               configMapKeyRef:
                 name: temporal-config
                 key: TEMPORAL_NAMESPACE
+          - name: TEMPORAL_ENCRYPTION_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: temporal-encryption-key
+                key: TEMPORAL_ENCRYPTION_KEY_ID
+          - name: TEMPORAL_ENCRYPTION_KEYS
+            valueFrom:
+              secretKeyRef:
+                name: temporal-encryption-key
+                key: TEMPORAL_ENCRYPTION_KEYS
           resources:
             requests:
               cpu: 100m

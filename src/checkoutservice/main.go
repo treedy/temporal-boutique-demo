@@ -44,6 +44,7 @@ import (
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/contrib/envconfig"
+	"go.temporal.io/sdk/converter"
 )
 
 const (
@@ -90,6 +91,7 @@ type checkoutService struct {
 
 	redisAddr     string
 	cardStore     creditCardStore
+	dataConverter converter.DataConverter
 	runWorkflowFn func(ctx context.Context, input tmprl.PlaceOrderInput) (*pb.OrderResult, error)
 }
 
@@ -124,6 +126,12 @@ func main() {
 	mustMapEnv(&svc.paymentSvcAddr, "PAYMENT_SERVICE_ADDR")
 	mustMapEnv(&svc.redisAddr, "REDIS_ADDR")
 	svc.cardStore = newRedisCardStore(svc.redisAddr)
+
+	var err error
+	svc.dataConverter, err = tmprl.NewEncryptionDataConverterFromEnv()
+	if err != nil {
+		log.Fatalf("failed to initialize Temporal encryption data converter: %v", err)
+	}
 
 	mustConnGRPC(ctx, &svc.shippingSvcConn, svc.shippingSvcAddr)
 	mustConnGRPC(ctx, &svc.productCatalogSvcConn, svc.productCatalogSvcAddr)
@@ -243,6 +251,7 @@ func (cs *checkoutService) runWorkflow(ctx context.Context, input tmprl.PlaceOrd
 		log.Error("Unable to load Temporal client options: ", err)
 		return nil, err
 	}
+	opts.DataConverter = cs.dataConverter
 	log.Info("client options:", opts)
 	c, err := client.Dial(opts)
 

@@ -148,3 +148,45 @@ func TestPlaceOrderWorkflowEmailAlwaysFailsOrderStillSucceeds(t *testing.T) {
 	require.Equal(t, "track-1", res.ShippingTrackingId)
 	require.Equal(t, []string{"SubmitOrder"}, *f.log)
 }
+
+func TestPlaceOrderWorkflowWithEncryptionDataConverter(t *testing.T) {
+	codec, err := NewEncryptionCodec("v1", map[string][]byte{"v1": testKey(7)})
+	require.NoError(t, err)
+
+	var s testsuite.WorkflowTestSuite
+	env := s.NewTestWorkflowEnvironment()
+	env.SetDataConverter(NewEncryptionDataConverter(codec))
+
+	ca := &CheckoutActivities{}
+	env.RegisterActivity(ca)
+
+	cart := []*pb.CartItem{{ProductId: "p1", Quantity: 1}}
+	cost := &pb.Money{CurrencyCode: "USD", Units: 10}
+	total := &pb.Money{CurrencyCode: "USD", Units: 20}
+
+	env.OnActivity(ca.SubmitOrder, mock.Anything, mock.Anything).
+		Return(&SubmitOrderResult{CartItems: cart, OrderItems: []*pb.OrderItem{{Item: cart[0], Cost: cost}}, ShippingCost: cost, Total: total}, nil)
+	env.OnActivity(ca.AuthorizePayment, mock.Anything, mock.Anything, "credit_card:order-enc").Return("auth-enc", nil)
+	env.OnActivity(ca.ReserveInventory, mock.Anything, "order-enc", mock.Anything).Return(nil)
+	env.OnActivity(ca.CreateShipment, mock.Anything, mock.Anything, mock.Anything).Return("track-enc", nil)
+	env.OnActivity(ca.CapturePayment, mock.Anything, "auth-enc").Return("tx-enc", nil)
+	env.OnActivity(ca.ClearCart, mock.Anything, "u-enc").Return(nil)
+	env.OnActivity(ca.SendConfirmationEmail, mock.Anything, "secret@example.com", mock.Anything).Return(nil)
+
+	env.ExecuteWorkflow(PlaceOrderWorkflow, PlaceOrderInput{
+		OrderID:       "order-enc",
+		UserID:        "u-enc",
+		Email:         "secret@example.com",
+		UserCurrency:  "USD",
+		Address:       &pb.Address{StreetAddress: "123 Private Way", City: "Secretville"},
+		CreditCardKey: "credit_card:order-enc",
+	})
+
+	require.True(t, env.IsWorkflowCompleted())
+	require.NoError(t, env.GetWorkflowError())
+	var res pb.OrderResult
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, "order-enc", res.OrderId)
+	require.Equal(t, "track-enc", res.ShippingTrackingId)
+	require.Equal(t, "123 Private Way", res.ShippingAddress.StreetAddress)
+}

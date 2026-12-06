@@ -19,12 +19,24 @@ func main() {
 		Level: slog.LevelDebug, // Explicitly enable Debug logs (default SDK level is Warn)
 	}))
 
+	dc, err := tmprl.NewEncryptionDataConverterFromEnv()
+	if err != nil {
+		logger.Error("Unable to initialize Temporal encryption data converter", "error", err)
+		os.Exit(1)
+	}
+
 	opts, err := envconfig.LoadDefaultClientOptions()
+	if err != nil {
+		logger.Error("Unable to load Temporal client options", "error", err)
+		os.Exit(1)
+	}
 	opts.Logger = log.NewStructuredLogger(logger)
+	opts.DataConverter = dc
 	c, err := client.Dial(opts)
 
 	if err != nil {
 		logger.Error("Unable to create client", "error", err)
+		os.Exit(1)
 	}
 	defer c.Close()
 
